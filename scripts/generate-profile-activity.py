@@ -4,7 +4,6 @@ Only public repository metadata and the public-facing contribution calendar
 are queried. No credentials or raw API responses are written to disk.
 """
 from collections import Counter
-from datetime import datetime, timezone
 from html import escape
 import json
 import os
@@ -19,7 +18,7 @@ SELECTED = ["schizophrenia-detection-brain-mri", "idlcv-project4-pothole-detecti
             "study-hub", "rep-and-lap", "sentiment-analysis"]
 COLORS = ["#7185df", "#64b9c9", "#a48bd8", "#d9a966", "#719f93", "#91a0b7"]
 
-def request(url, data=None, authenticated=False):
+def request(url, data=None, authenticated=True):
     headers = {"Accept": "application/vnd.github+json",
                "User-Agent": "ronin-07-profile-dashboard"}
     if authenticated and TOKEN:
