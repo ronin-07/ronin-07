@@ -1,0 +1,79 @@
+name: Refresh profile activity
+on:
+  push:
+    branches: [main, profile-v3]
+    paths:
+      - '.github/workflows/profile-activity.yml'
+      - 'scripts/generate-profile-activity.py'
+  schedule:
+    - cron: '24 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: profile-activity-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Generate contribution animation
+        uses: Platane/snk/svg-only@d8f6715049803e982ee5ff501b6b9b7d5deeb09b # v3.5.0
+        with:
+          github_user_name: ${{ github.repository_owner }}
+          outputs: |
+            assets/v3/activity/snake-light.svg?palette=github-light&color_snake=#6758b3
+            assets/v3/activity/snake-dark.svg?palette=github-dark&color_snake=#9ba8ff
+      - name: Generate statistics and contribution terrain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/generate-profile-activity.py
+      - name: Validate generated SVGs
+        run: |
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          expected = ("stats.svg", "terrain.svg", "snake-light.svg", "snake-dark.svg")
+          for name in expected:
+              path = pathlib.Path("assets/v3/activity") / name
+              root = ET.parse(path).getroot()
+              assert root.tag.endswith("}svg"), name
+              assert "AWAITING FIRST SUCCESSFUL REFRESH" not in path.read_text(), name
+              assert not any(e.tag.rsplit("}", 1)[-1] in ("script", "foreignObject") for e in root.iter()), name
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: profile-activity
+          path: assets/v3/activity/*.svg
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: generate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: profile-activity
+          path: assets/v3/activity
+      - name: Publish only generated graphics
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/v3/activity/stats.svg assets/v3/activity/terrain.svg assets/v3/activity/snake-light.svg assets/v3/activity/snake-dark.svg
+          if git diff --cached --quiet; then
+            echo "No activity graphic changes"
+            exit 0
+          fi
+          git commit -m "Refresh GitHub profile activity"
+          git push origin HEAD
